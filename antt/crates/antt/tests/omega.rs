@@ -1010,6 +1010,31 @@ fn a_division_by_zero_is_known() {
     assert!(out.contains("1 declaration(s) admitted"), "{out}");
 }
 
+/// By 0, a quotient is 0 and a remainder the dividend, whatever the dividend: so a product of either multiplies out, and the values
+/// of a refusal are those of the product. Each goal was refused before, at a product taken for a number of its own.
+#[test]
+fn a_product_of_a_division_by_zero() {
+    let text = "from Prim.Native.Nat use ◌%◌\n\n\
+        closed : (1 / 0) * (1 % 0) ≤ 0\nclosed = omega arith\n\n\
+        squared : (1 % 0) * (1 % 0) ≤ 1\nsquared = omega arith\n\n\
+        quotients : (1 / 0) * (1 / 0) ≤ 0\nquotients = omega arith\n\n\
+        of_a_variable : (n : ℕ) → (n / 0) * (n % 0) ≡ 0\nof_a_variable n = omega arith\n\n\
+        both : (n m : ℕ) → (m / 0) * (n % 0) + n % 0 * 3 ≡ 3 * n\nboth n m = omega arith\n\n\
+        computed : (n : ℕ) → n % (2 - 2) * (n / (1 - 1)) ≤ 0\ncomputed n = omega arith\n";
+    let out = check("by-zero-products", text);
+    assert!(
+        out.contains("6 declaration(s) admitted, 0 rejected"),
+        "{out}"
+    );
+    // (and a false goal is still refused, at the product's true value)
+    let out = check(
+        "by-zero-false",
+        "from Prim.Native.Nat use ◌%◌\n\nt : (2 % 0) * (3 % 0) ≤ 5\nt = omega arith\n",
+    );
+    assert!(out.contains("1 rejected"), "{out}");
+    assert!(!out.contains("may be no real counterexample"), "{out}");
+}
+
 /// Quotients and remainders come as equations, many in one goal.
 #[test]
 fn many_quotients_and_remainders() {

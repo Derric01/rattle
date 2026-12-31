@@ -264,6 +264,10 @@ impl Call<'_, '_, '_> {
                 (it.operands, it.cases) = (vec![s, t], Some((k, vec![a, b], cases.map(Vec::from))));
             }
             Is::Monomial(all) if how.wide >= 2 => self.of_a_monomial(cx, &all, how, &mut it),
+            // (a factor by 0 is known as soon as products are read)
+            Is::Monomial(all) if how.products && all.iter().any(|&x| self.is_by_zero(cx, x)) => {
+                self.of_a_monomial(cx, &all, how, &mut it)
+            }
             Is::Monomial(_) => {}
         }
         let it = Rc::new(it);
@@ -274,6 +278,9 @@ impl Call<'_, '_, '_> {
     /// The facts come with both quotient and remainder, the cases with the remainder.
     fn of_a_division(&mut self, cx: Cx, x: Atom, (a, b): (Val, Val), how: How, it: &mut Brings) {
         let by = self.number(cx, b, false);
+        if self.numeral(by).is_some_and(Int::is_zero) {
+            return self.of_a_division_by_zero(cx, x, (a, b), how, it);
+        }
         let numeral = self.numeral(by).filter(|n| n.is_pos()).cloned();
         if numeral.is_none() && !how.sums {
             return;
@@ -305,6 +312,47 @@ impl Call<'_, '_, '_> {
             let cases = [by_zero, vec![le(next, t), le(q, s)]];
             it.cases = Some((K::ModCases, vec![a, b], cases));
         }
+    }
+
+    /// By 0, whatever the dividend is: the quotient is 0 and the remainder is the dividend (`Prim.Native.Nat.div.zero` and `mod.zero`).
+    /// Both are facts, and equations, with the atom's own first, so that a product of the atom multiplies out (`of_a_monomial`).
+    fn of_a_division_by_zero(
+        &mut self,
+        cx: Cx,
+        x: Atom,
+        (a, b): (Val, Val),
+        how: How,
+        it: &mut Brings,
+    ) {
+        let (Some(quotient), Some(remainder)) = (
+            self.tc.built_in("Prim.Native.Nat.div.zero"),
+            self.tc.built_in("Prim.Native.Nat.mod.zero"),
+        ) else {
+            return;
+        };
+        let s = self.number(cx, a, how.products);
+        let [q, r] = [K::Div, K::Mod].map(|op| self.own_number(cx, op, [a, b], how));
+        let (of, zero) = (self.written_number(cx, a), self.ex(Node::Num(Int::ZERO)));
+        let [quotient, remainder] = [quotient, remainder].map(|d| {
+            let head = self.tc.def(d, &[]);
+            let head = self.pf(P::Tm(head, 0));
+            self.pf(P::App(head, vec![of]))
+        });
+        let mut facts = [(eq(q, zero), quotient), (eq(r, s), remainder)];
+        if r == self.ex(Node::At(x.0)) {
+            facts.swap(0, 1);
+        }
+        it.operands = vec![s];
+        it.facts.extend(facts);
+    }
+
+    /// Whether the atom is a quotient or a remainder by 0.
+    fn is_by_zero(&mut self, cx: Cx, x: Atom) -> bool {
+        let Is::Op(K::Div | K::Mod, _, b) = self.class(x).is else {
+            return false;
+        };
+        let by = self.number(cx, b, false);
+        self.numeral(by).is_some_and(Int::is_zero)
     }
 
     /// The numeral to which the base of a power in head form computes.
@@ -453,8 +501,10 @@ impl Call<'_, '_, '_> {
     /// The first factor that equals something is put in, on the rest.
     fn of_a_monomial(&mut self, cx: Cx, all: &[Atom], how: How, it: &mut Brings) {
         for (k, &x) in all.iter().enumerate() {
+            // (a power's first fact, or one by 0, is of the atom itself)
             let is_a_power = matches!(self.class(x).is, Is::Op(K::Pow, ..));
-            let brings = is_a_power.then(|| self.brought_by(cx, x, how));
+            let known = is_a_power || self.is_by_zero(cx, x);
+            let brings = known.then(|| self.brought_by(cx, x, how));
             let first = brings.and_then(|it| it.facts.first().copied());
             if let Some((says, proof)) = first.filter(|it| it.0.eq) {
                 let rest = self.product_of(&[&all[..k], &all[k + 1..]].concat());

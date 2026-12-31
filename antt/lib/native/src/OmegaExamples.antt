@@ -32,6 +32,10 @@ a_quotient p n h = omega
 a_remainder : (a : ℕ) → (a + 2) % 2 ≡ a % 2
 a_remainder a = omega
 
+-- (by 0, a quotient is 0 and a remainder is the dividend, so that a product of either multiplies out)
+a_division_by_zero : (a b : ℕ) → (a / 0) * (b % 0) + (1 % 0) * (3 / 0) ≡ 0
+a_division_by_zero a b = omega
+
 -- (a small power: the reference checker, which counts in ones, checks this file too)
 a_closed_power : (a : ℕ) → a < 2 ^ 8 → a ≤ 255
 a_closed_power a h = omega
