@@ -591,6 +591,7 @@ It enters the goal's leading binders and no other, and finds instances only for 
 **`omega L`** proves `a ≤ b`, `a ≡ b` on native numbers, or `⊥`, by linear arithmetic.
 A call imports `Prim.Native.Nat.Arith`.
 It reads numerals, `+`, `*` by a number, and splits on `-`, `/`, `%`, `min`, `max`, `pred`; all else is an atom.
+By 0, a quotient is 0 and a remainder is the dividend: of numerals it computes, and of an atom both are facts, so that a product of either multiplies out.
 **A goal's parts**: records, functions and sums of statements are taken apart.
 Later attempts, in order: a record's fields; **products** multiplied out; **sums** of up to 16 cases among the hypotheses, and division by an unknown; **lemmas at an atom**; **functions at hand**; all again **past the counts** (64 atoms, 128 facts, 24 splits); last each atom, exponents, lemmas at calls that have fired, and, as a last try, lemmas at the other writings of an atom, if one said only that it equals itself.
 An entry that turns a statement into another form, or back, is a rule.

@@ -313,8 +313,13 @@ impl Call<'_, '_, '_> {
         let divides = matches!(op, K::Div | K::Mod);
         if divides {
             let by = of(self, b, false)?;
-            if self.numeral(by).is_none_or(Int::is_zero) {
-                return Ok(self.at(cx, v, Is::Op(op, a, b), None));
+            match self.numeral(by) {
+                None => return Ok(self.at(cx, v, Is::Op(op, a, b), None)),
+                // (`n / 0` is 0 and `n % 0` is `n`; with `n` a numeral too, it computes: `worked_out` below)
+                Some(k) if k.is_zero() && self.numeral(of(self, a, false)?).is_none() => {
+                    return Ok(self.at(cx, v, Is::Op(op, a, b), None));
+                }
+                Some(_) => {}
             }
         }
         let (x, y) = (of(self, a, products)?, of(self, b, products)?);
@@ -343,7 +348,7 @@ impl Call<'_, '_, '_> {
         }
     }
 
-    /// The divisor is not 0.
+    /// A division by 0 is 0, and leaves the dividend: `Prim.Native.Nat.div.zero` and `mod.zero`.
     pub fn worked_out(&mut self, op: K, a: &Int, b: &Int) -> Int {
         match op {
             K::Mul | K::Div | K::Mod => self.pays_for(a, b),
@@ -353,6 +358,8 @@ impl Call<'_, '_, '_> {
             K::Add => a + b,
             K::Mul => a * b,
             K::Sub => (a - b).max(Int::ZERO),
+            K::Div if b.is_zero() => Int::ZERO,
+            K::Mod if b.is_zero() => a.clone(),
             K::Div => a.div_floor(b),
             K::Mod => a.rem_euclid(b),
             K::Min => a.min(b).clone(),
@@ -408,9 +415,9 @@ impl Call<'_, '_, '_> {
             shape => {
                 let has = match shape {
                     Shape::Pred(a) => self.atoms_in(a, true, found),
+                    // (by a closed divisor that computes to 0, a closed dividend reads as a numeral, as with any operation)
                     Shape::Op(K::Div | K::Mod, a, by) => {
                         self.atoms_in(by, true, found) | self.atoms_in(a, true, found)
-                            || self.tc.m.force(by) == Val::nat(0)
                     }
                     Shape::Op(_, a, b) => {
                         self.atoms_in(a, true, found) | self.atoms_in(b, true, found)
